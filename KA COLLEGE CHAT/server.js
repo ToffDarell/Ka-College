@@ -11,7 +11,7 @@ const server = http.createServer(app);
 
 // Comma-separated list of origins allowed to open a socket connection.
 // Defaults to local dev; set ALLOWED_ORIGINS in Render to the real deployed
-// URL(s) (e.g. https://ka-buksuan.onrender.com) once you know it.
+// URL(s) (e.g. https://ka-college.onrender.com) once you know it.
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || "http://localhost:3000")
   .split(",")
   .map((origin) => origin.trim())
@@ -75,11 +75,15 @@ app.get("/supabase-config.js", (_req, res) => {
 });
 
 // ---------- Active users ----------
-// How many people are connected right now, counted straight from the live sockets. Nothing is
-// stored, and a closed tab or a lost connection drops out on its own when socket.io notices the
-// disconnect. Only signed-in people have a socket, so this counts signed-in users.
+// How many unique signed-in people are connected right now. Multiple tabs from the same
+// Google account count as one person so the live counter stays accurate.
 function activeUserCount() {
-  return io.sockets.sockets.size;
+  const uniqueUsers = new Set();
+  for (const sock of io.sockets.sockets.values()) {
+    const uid = sock.data?.user?.id;
+    uniqueUsers.add(uid || sock.id);
+  }
+  return uniqueUsers.size;
 }
 
 // The login page has no signed-in socket, so it listens on this small public namespace instead. It
@@ -102,6 +106,12 @@ function broadcastActiveUsers() {
 app.get("/active-users-count", (_req, res) => {
   res.set("Cache-Control", "no-store");
   res.json({ count: activeUserCount() });
+});
+
+// Lightweight health check for Render and uptime monitors.
+app.get("/health", (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.json({ ok: true, activeUsers: activeUserCount() });
 });
 
 // ---------- TURN relay credentials (Metered) ----------
@@ -192,6 +202,8 @@ const socketRooms = new Map();
 // so reporting an offender still captures their user ID even if they hit Next or close the tab first.
 const ROOM_HISTORY_TTL_MS = 5 * 60 * 1000;
 const roomParticipants = new Map(); // roomId -> Map<socketId, userId>
+const reportedSessions = new Set(); // `${reporterUserId}:${roomId}` to prevent duplicate report spam
+const BLOCK_SELF_MATCH = process.env.RENDER === "true" || process.env.NODE_ENV === "production";
 
 function cleanProfileText(value, maxLength) {
   if (typeof value !== "string") return "";
@@ -277,7 +289,9 @@ function isFindMatchOnCooldown(socketId) {
 
 // Two waiting students are compatible only if each side's "same school"
 // preference (if set) is satisfied by the other side's school (case-insensitive).
+// In production (Render), also prevents the same Google account from matching with itself across tabs.
 function isCompatible(a, b) {
+  if (BLOCK_SELF_MATCH && a.userId && b.userId && a.userId === b.userId) return false;
   const sameSchool = a.school.toLowerCase() === b.school.toLowerCase();
   if (a.matchSameSchool && !sameSchool) return false;
   if (b.matchSameSchool && !sameSchool) return false;
@@ -467,11 +481,29 @@ io.on("connection", (socket) => {
   // Everyone, the new socket included, gets the new number.
   broadcastActiveUsers();
 
-  socket.on("find-match", (payload = {}) => {
+  socket.on("find-match", async (payload = {}) => {
     if (isFindMatchOnCooldown(socket.id)) {
       socket.emit("rate-limited", { context: "find-match" });
       return;
     }
+
+    // Re-check ban status so an account banned while already connected cannot keep matching.
+    try {
+      const { data: liveProfile } = await supabaseAdmin
+        .from("profiles")
+        .select("is_banned")
+        .eq("id", socket.data.user.id)
+        .maybeSingle();
+      if (liveProfile?.is_banned) {
+        socket.emit("account-banned");
+        socket.disconnect(true);
+        return;
+      }
+    } catch (err) {
+      console.error("Live ban check error:", err.message);
+    }
+
+    if (!socket.connected) return;
 
     const school = cleanProfileText(payload.school, SCHOOL_MAX_LENGTH);
     const year = cleanProfileText(payload.year, YEAR_MAX_LENGTH);
@@ -483,7 +515,15 @@ io.on("connection", (socket) => {
 
     const interests = cleanInterests(payload.interests);
 
-    const profile = { school, year, program, matchSameSchool, mode, interests };
+    const profile = {
+      userId: socket.data.user.id,
+      school,
+      year,
+      program,
+      matchSameSchool,
+      mode,
+      interests
+    };
 
     // Remove any stale entry for this socket first (e.g. re-clicking Find Match).
     waitingQueue = waitingQueue.filter((entry) => entry.socketId !== socket.id);
@@ -594,6 +634,11 @@ io.on("connection", (socket) => {
       return callback({ error: "You're not in an active chat." });
     }
 
+    const reportKey = `${socket.data.user.id}:${roomId}`;
+    if (reportedSessions.has(reportKey)) {
+      return callback({ error: "You have already reported this chat." });
+    }
+
     const trimmedReason = typeof reason === "string" ? reason.trim().slice(0, 500) : "";
     if (!trimmedReason) {
       return callback({ error: "Please describe the issue." });
@@ -624,6 +669,9 @@ io.on("connection", (socket) => {
       console.error("Report insert error:", error.message);
       return callback({ error: "Failed to submit report." });
     }
+
+    reportedSessions.add(reportKey);
+    setTimeout(() => reportedSessions.delete(reportKey), ROOM_HISTORY_TTL_MS).unref();
 
     callback({ error: null });
   });

@@ -1,10 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="8" fill="#ffc72c"/>
-  <g transform="translate(8,10) scale(1.7)" fill="none" stroke="#061233" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M2 9 12 4l10 5-10 5z"/>
-    <path d="M6 11.5V17c0 1.5 2.5 3 6 3s6-1.5 6-3v-5.5"/>
-    <path d="M22 9v6"/>
-    <rect x="16.5" y="14.5" width="10" height="7.5" rx="2"/>
-    <path d="M19.5 22l-1.7 2.6v-2.6"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>Ka-College</title>
+  <rect width="256" height="256" rx="56" fill="#ff5a1f"/>
+  <g transform="translate(24,24) scale(0.8125)" fill="#ffffff">
+    <path d="M128 32.26 L228 90 L128 147.74 L28 90 Z"/>
+    <rect x="206" y="108" width="20" height="54" rx="10"/>
+    <path d="M64 131.05 L128 168 L192 131.05 V174 A26 26 0 0 1 166 200 H100 L64 226 Z"/>
   </g>
 </svg>

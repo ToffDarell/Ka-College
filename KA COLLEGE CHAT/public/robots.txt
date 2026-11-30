@@ -3,5 +3,5 @@ Allow: /
 Disallow: /socket.io/
 Disallow: /supabase-config.js
 
-Sitemap: https://ka-buksuans.onrender.com/sitemap.xml
+Sitemap: https://ka-college.onrender.com/sitemap.xml
  

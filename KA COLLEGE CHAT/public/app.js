@@ -80,13 +80,14 @@ function showConfirm(message, title = "", okText = "OK") {
 const loginScreen = document.getElementById("login-screen");
 const appScreen = document.getElementById("app-screen");
 const loginBtn = document.getElementById("login-btn");
+const ageConsentCheckbox = document.getElementById("age-consent-checkbox");
 const logoutBtn = document.getElementById("logout-btn");
 
 const lobbyPanel = document.getElementById("lobby-panel");
-const collegeSelect = document.getElementById("college-select");
-const courseInput = document.getElementById("course-input");
-const sameCollegeCheckbox = document.getElementById("same-college-checkbox");
-const modeRadios = document.querySelectorAll('input[name="chat-mode"]');
+const schoolInput = document.getElementById("school-input");
+const yearInput = document.getElementById("year-input");
+const programInput = document.getElementById("program-input");
+const sameSchoolCheckbox = document.getElementById("same-school-checkbox");
 
 const localVideo = document.getElementById("local-video");
 const remoteVideo = document.getElementById("remote-video");
@@ -114,7 +115,7 @@ const reportBtn = document.getElementById("report-btn");
 // ---------- What's new ----------
 // A small card at the top of Match Setup, shown once per update. To announce a new update, edit the
 // text in index.html and change this version: everyone who dismissed the old one sees it again.
-const WHATS_NEW_VERSION = "2026-09-21b";
+const WHATS_NEW_VERSION = "2026-11-29a";
 const WHATS_NEW_KEY = "buksu-whats-new-seen";
 const whatsNewCard = document.getElementById("whats-new");
 
@@ -144,7 +145,7 @@ function setOnlineCount(count) {
     el.hidden = !known;
     if (known) {
       el.querySelector(".online-text").textContent =
-        count.toLocaleString() + (count === 1 ? " Ka-Buksuan" : " Ka-Buksuans") + " online now";
+        count.toLocaleString() + (count === 1 ? " student" : " students") + " online now";
     }
   });
 }
@@ -174,6 +175,39 @@ function closePublicCountSocket() {
 const chatBox = document.getElementById("chat-box");
 const chatInput = document.getElementById("chat-input");
 const sendBtn = document.getElementById("send-btn");
+const icebreakerBtn = document.getElementById("icebreaker-btn");
+
+const waitingNudge = document.getElementById("waiting-nudge");
+const waitingNudgeText = document.getElementById("waiting-nudge-text");
+const nudgeAnySchoolBtn = document.getElementById("nudge-any-school-btn");
+const nudgeShareBtn = document.getElementById("nudge-share-btn");
+
+const GUIDELINES_SEEN_KEY = "ka-college-guidelines-seen";
+const WAITING_NUDGE_MS = 15000;
+let waitingNudgeTimer = null;
+
+function clearWaitingNudge() {
+  if (waitingNudgeTimer) {
+    clearTimeout(waitingNudgeTimer);
+    waitingNudgeTimer = null;
+  }
+  if (waitingNudge) waitingNudge.hidden = true;
+}
+
+function scheduleWaitingNudge() {
+  clearWaitingNudge();
+  if (!waitingNudge) return;
+  waitingNudgeTimer = setTimeout(() => {
+    waitingNudgeTimer = null;
+    if (!searchingForMatch) return;
+    const sameOnly = !!(currentProfile && currentProfile.matchSameSchool);
+    waitingNudgeText.textContent = sameOnly
+      ? "No one from your school is in queue right now."
+      : "Queue is quiet right now — invite a classmate to join.";
+    nudgeAnySchoolBtn.hidden = !sameOnly;
+    waitingNudge.hidden = false;
+  }, WAITING_NUDGE_MS);
+}
 
 // The full version is shown once on sign-in; the short one is the first line of every chat.
 const COMMUNITY_GUIDELINES =
@@ -301,7 +335,67 @@ const FORCE_RELAY = new URLSearchParams(window.location.search).has("relay");
   history.replaceState(null, "", window.location.pathname);
 })();
 
+const consentRow = document.getElementById("consent-row");
+const loginHint = document.getElementById("login-hint");
+const schoolHint = document.getElementById("school-hint");
+const DEFAULT_TITLE = document.title;
+
+function nudgeElement(el, hintEl, message) {
+  if (hintEl) {
+    hintEl.textContent = message;
+    hintEl.hidden = false;
+  }
+  if (el) {
+    el.classList.remove("needs-attention");
+    void el.offsetWidth;
+    el.classList.add("needs-attention");
+    setTimeout(() => el.classList.remove("needs-attention"), 900);
+  }
+}
+
+// Gentle 2-note Web Audio chime when a match lands (no external audio files needed).
+function playMatchChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    [523.25, 659.25].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + i * 0.09);
+      gain.gain.setValueAtTime(0.001, now + i * 0.09);
+      gain.gain.exponentialRampToValueAtTime(0.08, now + i * 0.09 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.09 + 0.24);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * 0.09);
+      osc.stop(now + i * 0.09 + 0.25);
+    });
+    setTimeout(() => ctx.close().catch(() => {}), 600);
+  } catch (err) {}
+}
+
+window.addEventListener("focus", () => {
+  if (document.title !== DEFAULT_TITLE) document.title = DEFAULT_TITLE;
+});
+
+if (ageConsentCheckbox) {
+  loginBtn.classList.toggle("is-incomplete", !ageConsentCheckbox.checked);
+  ageConsentCheckbox.addEventListener("change", () => {
+    loginBtn.classList.toggle("is-incomplete", !ageConsentCheckbox.checked);
+    if (ageConsentCheckbox.checked && loginHint) loginHint.hidden = true;
+  });
+}
+
 loginBtn.addEventListener("click", async () => {
+  if (ageConsentCheckbox && !ageConsentCheckbox.checked) {
+    nudgeElement(consentRow, loginHint, "Confirm you are 18+ and agree to the terms first.");
+    ageConsentCheckbox.focus();
+    return;
+  }
+
   const { error } = await supabaseClient.auth.signInWithOAuth({
     provider: "google",
     options: { redirectTo: window.location.origin }
@@ -334,7 +428,13 @@ async function handleSession(session) {
   appScreen.style.display = "flex";
   showWhatsNew();
 
-  showAlert(COMMUNITY_GUIDELINES, "Community Guidelines");
+  // Show Community Guidelines once per browser so returning students jump straight in.
+  let seenGuidelines = false;
+  try {
+    seenGuidelines = localStorage.getItem(GUIDELINES_SEEN_KEY) === "1";
+    localStorage.setItem(GUIDELINES_SEEN_KEY, "1");
+  } catch (err) {}
+  if (!seenGuidelines) showAlert(COMMUNITY_GUIDELINES, "Community Guidelines");
 
   initSocket();
 }
@@ -367,12 +467,19 @@ function initSocket() {
     console.error("Socket connection rejected:", err.message);
 
     if (err.message === "Your account has been banned") {
-      await showAlert("Your account has been banned from Ka-Buksuan.", "Access denied");
+      await showAlert("Your account has been banned from Ka-College.", "Access denied");
     } else {
       await showAlert("Your session could not be verified. Please log in again.", "Connection error");
     }
 
     supabaseClient.auth.signOut();
+    location.reload();
+  });
+
+  socket.on("account-banned", async () => {
+    cleanupCall();
+    await showAlert("Your account has been banned from Ka-College.", "Access denied");
+    await supabaseClient.auth.signOut();
     location.reload();
   });
 
@@ -385,15 +492,26 @@ function initSocket() {
     setStatus("waiting", "Searching for a match...");
     // Let "Stranger disconnected" stay readable for a moment before this text replaces it.
     if (disconnectNoticeTimer === null) setRemoteBox("searching", "Searching for a match...");
+    scheduleWaitingNudge();
   });
 
   socket.on("match-found", async ({ roomId, initiator, partner, mode, matchInfo }) => {
     searchingForMatch = false;
+    clearWaitingNudge();
+    playMatchChime();
+    if (document.hidden) document.title = "(Match!) Ka-College";
+    const remoteTile = remoteVideo && remoteVideo.closest(".video-tile");
+    if (remoteTile && mode === "video") {
+      remoteTile.classList.remove("just-connected");
+      void remoteTile.offsetWidth;
+      remoteTile.classList.add("just-connected");
+      setTimeout(() => remoteTile.classList.remove("just-connected"), 650);
+    }
     clearDisconnectNotice();
     resetChat(); // a conversation kept on screen after a disconnect ends here
     currentRoomId = roomId;
     isInitiator = initiator;
-    if (partner) showBadge(remoteBadge, partner.college, partner.course);
+    if (partner) showBadge(remoteBadge, partner.school, partner.year, partner.program);
     toggleControls(true);
 
     const connectedMessage = buildConnectedMessage(matchInfo, partner, mode);
@@ -554,23 +672,16 @@ function showConnPill(text) {
   }, CONN_PILL_VISIBLE_MS);
 }
 
-function showBadge(el, college, course) {
-  el.textContent = course ? `${college} • ${course}` : college;
-  el.hidden = false;
+function showBadge(el, school, year, program) {
+  const parts = [school, program, year].filter(Boolean);
+  el.textContent = parts.join(" • ");
+  el.hidden = parts.length === 0;
 }
 
 function hideBadge(el) {
   el.hidden = true;
   el.textContent = "";
 }
-
-// Maps college codes ("COT") to their full label ("College of Technologies"),
-// read straight from the lobby <select> so it stays in sync with no duplicated data.
-const COLLEGE_NAMES = Object.fromEntries(
-  Array.from(collegeSelect.options)
-    .filter((opt) => opt.value)
-    .map((opt) => [opt.value, opt.textContent.replace(/\s*\([^)]*\)\s*$/, "").trim()])
-);
 
 // One single system line for a new match, instead of separate "you both..." and "stranger is
 // from..." lines that said the same thing twice.
@@ -598,38 +709,40 @@ function buildInterestLine(partner) {
   return parts.join(" ");
 }
 
-// The whole "connected" line: the college part as before, with the interest line after it. If there
-// is no college part (video chat between different colleges), the interest line gets its own "Connected!".
+// The whole "connected" line: the school/program/year part, with the interest line after it.
 function buildConnectedMessage(matchInfo, partner, mode) {
-  const college = buildCollegeMessage(matchInfo, partner, mode);
+  const schoolLine = buildSchoolMessage(matchInfo, partner, mode);
   const interests = buildInterestLine(partner);
 
-  if (college && interests) return college + " " + interests;
-  if (college) return college;
+  if (schoolLine && interests) return schoolLine + " " + interests;
+  if (schoolLine) return schoolLine;
   return interests ? "Connected! " + interests : null;
 }
 
-function buildCollegeMessage(matchInfo, partner, mode) {
-  const nameOf = (code) => COLLEGE_NAMES[code] || code;
-  const info = matchInfo || {};
-  const shared = info.college ? nameOf(info.college) : null;
+function formatPartnerDetails(partner) {
+  if (!partner) return "";
+  return [partner.school, partner.program, partner.year].filter(Boolean).join(" · ");
+}
 
-  if (info.sameCollege && info.sameCourse) {
-    return `Connected! Both users are in ${shared}, studying ${info.course}.`;
+function buildSchoolMessage(matchInfo, partner, mode) {
+  const info = matchInfo || {};
+
+  if (info.sameSchool && info.sameProgram) {
+    return `Connected! Both users are from ${info.school}, taking ${info.program}.`;
   }
-  if (info.sameCollege) {
-    return `Connected! Both users are in ${shared}.`;
+  if (info.sameSchool) {
+    return `Connected! Both users are from ${info.school}.`;
   }
 
   // Text Only has no video tile and badge, so it also says where the stranger is from.
-  const partnerCollege = partner && partner.college ? nameOf(partner.college) : null;
-  if (info.sameCourse) {
-    return mode === "text" && partnerCollege
-      ? `Connected! Both users are studying ${info.course}. Stranger is from ${partnerCollege}.`
-      : `Connected! Both users are studying ${info.course}.`;
+  const partnerDetails = formatPartnerDetails(partner);
+  if (info.sameProgram) {
+    return mode === "text" && partnerDetails
+      ? `Connected! Both users are taking ${info.program}. Stranger: ${partnerDetails}.`
+      : `Connected! Both users are taking ${info.program}.`;
   }
-  if (mode === "text" && partnerCollege) {
-    return `Connected! Stranger is from ${partnerCollege}${partner.course ? " · " + partner.course : ""}.`;
+  if (mode === "text" && partnerDetails) {
+    return `Connected! Stranger is from ${partnerDetails}.`;
   }
   return null;
 }
@@ -640,50 +753,74 @@ function getSelectedMode() {
 }
 
 // ---------- Match setup (lobby) ----------
-collegeSelect.addEventListener("change", () => {
-  findBtn.disabled = !collegeSelect.value;
+const PROFILE_STORAGE_KEY = "ka-college-profile";
+
+function updateFindBtnState() {
+  const ready = !!schoolInput.value.trim();
+  findBtn.disabled = false;
+  findBtn.classList.toggle("is-incomplete", !ready);
+  if (ready && schoolHint) schoolHint.hidden = true;
+}
+
+function saveLobbyProfile() {
+  try {
+    localStorage.setItem(
+      PROFILE_STORAGE_KEY,
+      JSON.stringify({
+        school: schoolInput.value.trim(),
+        year: yearInput.value.trim(),
+        program: programInput.value.trim(),
+        matchSameSchool: sameSchoolCheckbox.checked
+      })
+    );
+  } catch (err) {}
+}
+
+try {
+  const savedProfile = JSON.parse(localStorage.getItem(PROFILE_STORAGE_KEY) || "null");
+  if (savedProfile && typeof savedProfile === "object") {
+    if (typeof savedProfile.school === "string") schoolInput.value = savedProfile.school;
+    if (typeof savedProfile.year === "string") yearInput.value = savedProfile.year;
+    if (typeof savedProfile.program === "string") programInput.value = savedProfile.program;
+    if (typeof savedProfile.matchSameSchool === "boolean") {
+      sameSchoolCheckbox.checked = savedProfile.matchSameSchool;
+    }
+  }
+} catch (err) {}
+
+function syncQuickChips() {
+  document.querySelectorAll(".quick-chip[data-fill-target]").forEach((chip) => {
+    const input = document.getElementById(chip.dataset.fillTarget);
+    if (!input) return;
+    const active = input.value.trim().toLowerCase() === chip.dataset.fillValue.toLowerCase();
+    chip.classList.toggle("is-active", active);
+  });
+}
+
+document.querySelectorAll(".quick-chip[data-fill-target]").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    const input = document.getElementById(chip.dataset.fillTarget);
+    if (!input) return;
+    input.value = chip.dataset.fillValue;
+    updateFindBtnState();
+    saveLobbyProfile();
+    syncQuickChips();
+  });
 });
 
-// The hidden <select> stays the source of truth (value + option list). Each
-// option becomes a destination row: native radios, so arrow keys and screen
-// readers work without extra code.
-const collegeList = document.getElementById("college-list");
-const ARROW_PATH = "M2 9.5h12V4l8 8-8 8v-5.5H2z";
-
-Array.from(collegeSelect.options)
-  .filter((opt) => opt.value)
-  .forEach((opt) => {
-    const label = document.createElement("label");
-    label.className = "dest";
-
-    const input = document.createElement("input");
-    input.type = "radio";
-    input.name = "college";
-    input.value = opt.value;
-    input.checked = collegeSelect.value === opt.value;
-    input.addEventListener("change", () => {
-      collegeSelect.value = input.value;
-      collegeSelect.dispatchEvent(new Event("change"));
-    });
-
-    const code = document.createElement("span");
-    code.className = "dest-code";
-    code.textContent = opt.value;
-
-    const name = document.createElement("span");
-    name.className = "dest-name";
-    name.textContent = COLLEGE_NAMES[opt.value] || opt.textContent;
-
-    const arrow = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    arrow.setAttribute("viewBox", "0 0 24 24");
-    arrow.setAttribute("aria-hidden", "true");
-    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    path.setAttribute("d", ARROW_PATH);
-    arrow.appendChild(path);
-
-    label.append(input, code, name, arrow);
-    collegeList.appendChild(label);
-  });
+schoolInput.addEventListener("input", () => {
+  updateFindBtnState();
+  saveLobbyProfile();
+  syncQuickChips();
+});
+yearInput.addEventListener("input", () => {
+  saveLobbyProfile();
+  syncQuickChips();
+});
+programInput.addEventListener("input", saveLobbyProfile);
+sameSchoolCheckbox.addEventListener("change", saveLobbyProfile);
+updateFindBtnState();
+syncQuickChips();
 
 // ---------- Camera layout on phones ----------
 // Two layouts, switched with the small button in the header (phones only):
@@ -855,18 +992,33 @@ refreshInterestLimit();
 // "Start matching". Text Only has no camera, so it skips the step and starts matching at once.
 let pendingProfile = null;
 
+[schoolInput, yearInput, programInput].forEach((input) => {
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      findBtn.click();
+    }
+  });
+});
+
 findBtn.addEventListener("click", async () => {
-  const college = collegeSelect.value;
-  if (!college) return;
+  const school = schoolInput.value.trim();
+  if (!school) {
+    nudgeElement(schoolInput, schoolHint, "Type or tap your college/university to start matching.");
+    schoolInput.focus();
+    return;
+  }
 
   commitTypedInterests(); // anything typed but not yet added still counts
   const interests = selectedInterests();
   saveInterests(interests);
+  saveLobbyProfile();
 
   const profile = {
-    college,
-    course: courseInput.value.trim(),
-    matchSameCollege: sameCollegeCheckbox.checked,
+    school,
+    year: yearInput.value.trim(),
+    program: programInput.value.trim(),
+    matchSameSchool: sameSchoolCheckbox.checked,
     mode: getSelectedMode(),
     interests
   };
@@ -909,7 +1061,7 @@ function leaveReadyStep() {
   releaseLocalMedia(); // going back means the camera is not needed any more
   pendingProfile = null;
   lobbyPanel.style.display = "flex";
-  findBtn.disabled = !collegeSelect.value;
+  updateFindBtnState();
 }
 
 document.getElementById("ready-back").addEventListener("click", leaveReadyStep);
@@ -919,6 +1071,7 @@ document.getElementById("ready-start").addEventListener("click", () => {
 
 // Joins the queue: the part that used to run as soon as Find Match was pressed.
 function startMatching(profile) {
+  if (typeof window.setBg3DActive === "function") window.setBg3DActive(false);
   findBtn.disabled = true;
   pendingProfile = null;
   readyPanel.hidden = true;
@@ -926,7 +1079,7 @@ function startMatching(profile) {
 
   videoContainer.style.display = profile.mode === "video" ? "flex" : "none";
   currentProfile = profile;
-  showBadge(localBadge, profile.college, profile.course);
+  showBadge(localBadge, profile.school, profile.year, profile.program);
 
   searchingForMatch = true;
   socket.emit("find-match", currentProfile);
@@ -948,12 +1101,40 @@ function searchAgain({ keepChat = false } = {}) {
   socket.emit("find-match", currentProfile);
 }
 
+// Double-Esc instant Next shortcut (Omegle/OmeTV muscle memory; zero animation delay).
+let escArmedTimer = null;
+const nextBtnLabel = nextBtn ? nextBtn.querySelector("span") : null;
+
+function resetEscArm() {
+  if (escArmedTimer) {
+    clearTimeout(escArmedTimer);
+    escArmedTimer = null;
+  }
+  if (nextBtnLabel) nextBtnLabel.textContent = "Next";
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (modalDialog && modalDialog.open) return;
+  if (!currentRoomId || nextBtn.style.display === "none") return;
+
+  if (escArmedTimer) {
+    resetEscArm();
+    nextBtn.click();
+  } else {
+    if (nextBtnLabel) nextBtnLabel.textContent = "Confirm Next (Esc)";
+    escArmedTimer = setTimeout(resetEscArm, 2500);
+  }
+});
+
 nextBtn.addEventListener("click", () => {
+  resetEscArm();
   socket.emit("leave-room");
   searchAgain();
 });
 
 stopBtn.addEventListener("click", () => {
+  resetEscArm();
   searchingForMatch = false;
   socket.emit("leave-room");
   cleanupCall();
@@ -967,12 +1148,18 @@ reportBtn.addEventListener("click", async () => {
   // Submitted server-side so the server can attach the partner's verified
   // user id (known from the authenticated socket), which the client is
   // never told directly.
-  socket.emit("report", { roomId: currentRoomId, reason }, (result) => {
+  socket.emit("report", { roomId: currentRoomId, reason }, async (result) => {
     if (result && result.error) {
       console.error("Report error:", result.error);
       showAlert(result.error);
     } else {
-      showAlert("Report submitted.");
+      // Immediately disconnect the victim from the reported stranger.
+      resetEscArm();
+      searchingForMatch = false;
+      socket.emit("leave-room");
+      cleanupCall();
+      setStatus(null, "Not connected");
+      await showAlert("Report submitted. You have been disconnected from that chat.", "Report received");
     }
   });
 });
@@ -982,6 +1169,71 @@ function toggleControls(inCall) {
   reportBtn.style.display = inCall ? "" : "none";
   chatInput.disabled = !inCall;
   sendBtn.disabled = !inCall;
+  if (icebreakerBtn) icebreakerBtn.disabled = !inCall;
+}
+
+// ---------- Waiting nudge actions ----------
+if (nudgeAnySchoolBtn) {
+  nudgeAnySchoolBtn.addEventListener("click", () => {
+    if (!currentProfile) return;
+    sameSchoolCheckbox.checked = false;
+    currentProfile = { ...currentProfile, matchSameSchool: false };
+    saveLobbyProfile();
+    clearWaitingNudge();
+    socket.emit("leave-room");
+    searchingForMatch = true;
+    socket.emit("find-match", currentProfile);
+  });
+}
+
+if (nudgeShareBtn) {
+  nudgeShareBtn.addEventListener("click", async () => {
+    const shareData = {
+      title: "Ka-College",
+      text: "Join me on Ka-College — random video & text chat for Bukidnon college students!",
+      url: window.location.origin
+    };
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+        return;
+      }
+      await navigator.clipboard.writeText(window.location.origin);
+      const original = nudgeShareBtn.textContent;
+      nudgeShareBtn.textContent = "Link copied!";
+      setTimeout(() => {
+        nudgeShareBtn.textContent = original;
+      }, 2000);
+    } catch (err) {}
+  });
+}
+
+// ---------- Chat icebreakers ----------
+const ICEBREAKERS = [
+  "Unsa imong pinaka-lisod nga subject karon nga sem?",
+  "Best cheap food or tambayan near your campus?",
+  "What's your go-to 2 AM cramming song?",
+  "7:30 AM class or 6:00 PM class — which one would you survive?",
+  "Coffee, iced tea, or energy drink during exam week?",
+  "If you could switch courses for one day, what would you pick?",
+  "What's one random thing people don't know about your school?",
+  "Online class or face-to-face — be honest!"
+];
+let lastIcebreakerIndex = -1;
+
+if (icebreakerBtn) {
+  icebreakerBtn.addEventListener("click", () => {
+    if (!currentRoomId || chatInput.disabled) return;
+    icebreakerBtn.classList.remove("is-rolling");
+    void icebreakerBtn.offsetWidth;
+    icebreakerBtn.classList.add("is-rolling");
+    setTimeout(() => icebreakerBtn.classList.remove("is-rolling"), 340);
+    let idx = Math.floor(Math.random() * ICEBREAKERS.length);
+    if (idx === lastIcebreakerIndex) idx = (idx + 1) % ICEBREAKERS.length;
+    lastIcebreakerIndex = idx;
+    chatInput.value = ICEBREAKERS[idx];
+    sendChatMessage();
+  });
 }
 
 // ---------- WebRTC ----------
@@ -1578,6 +1830,8 @@ function releaseLocalMedia() {
 }
 
 function cleanupCall() {
+  clearWaitingNudge();
+  if (typeof window.setBg3DActive === "function") window.setBg3DActive(true);
   cleanupPeerOnly();
   releaseLocalMedia();
   pendingProfile = null; // also ends an unfinished Get Ready step (for example on logout)
@@ -1591,7 +1845,7 @@ function cleanupCall() {
   lobbyPanel.style.display = "flex";
   videoContainer.style.display = "flex";
   appScreen.classList.remove("in-call", "text-only");
-  findBtn.disabled = !collegeSelect.value;
+  updateFindBtnState();
 }
 
 // ---------- Chat ----------
@@ -2111,3 +2365,4 @@ function resetChat() {
 }
 
 resetChat();
+

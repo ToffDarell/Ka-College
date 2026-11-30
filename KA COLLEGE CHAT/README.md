@@ -1,35 +1,30 @@
-# Buksu Chat
+# Ka-College
 
-A lightweight real-time chat app built with Express and Socket.IO.
+Random live video and text chat built for college and university students (18+) across Bukidnon.
 
-## Features
+## Stack
 
-- Real-time messaging across connected clients
-- Name-based chat identity
-- Typing indicator
-- Community-style chat layout
-- Static front-end served by the Node server
+- **Backend:** Node.js, Express, Socket.IO, WebRTC signaling (`server.js`)
+- **Auth & Moderation:** Supabase Auth (Google OAuth) + Postgres (`schema.sql`)
+- **TURN / ICE:** Metered TURN API (`/ice-servers`)
+- **Frontend:** Vanilla HTML/CSS/JS (`public/`) with 3D spatial background (`bg-3d.js`)
 
-## Run locally
+## Local Setup
 
-1. Open a terminal in this folder.
-2. Install dependencies:
+1. Install dependencies:
+   ```bash
    npm install
-3. Start the app:
+   ```
+2. Create a `.env` file with:
+   - `SUPABASE_URL`
+   - `SUPABASE_ANON_KEY` (or publishable key)
+   - `SUPABASE_SERVICE_ROLE_KEY` (or secret key)
+   - `METERED_DOMAIN`
+   - `METERED_API_KEY`
+   - `ALLOWED_ORIGINS` (e.g. `http://localhost:3000` locally, `https://ka-college.onrender.com` in production)
+3. Run `schema.sql` in the Supabase SQL Editor to create `public.profiles`, `public.reports`, triggers, and RLS policies.
+4. Start the server:
+   ```bash
    npm start
-4. Visit:
-   http://localhost:3000
-
-## Project structure
-
-- `server.js` — Node server and Socket.IO event handling
-- `public/index.html` — chat interface
-- `public/app.js` — client-side chat logic
-- `public/style.css` — UI styling
-- `public/supabase-config.js` — placeholder config for future Supabase integration
-
-## Health check
-
-The app also exposes a lightweight status endpoint:
-
-- http://localhost:3000/health
+   ```
+5. Open `http://localhost:3000` (health check: `http://localhost:3000/health`).

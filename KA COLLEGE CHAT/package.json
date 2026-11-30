@@ -1,7 +1,7 @@
 {
-  "name": "ka-buksuan",
-  "version": "1.0.0",
-  "description": "Ka-Buksuan — random video/text chat for BukSU students",
+  "name": "ka-college",
+  "version": "2.0.0",
+  "description": "Ka-College — random video/text chat for college and university students in Bukidnon",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
