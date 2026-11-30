@@ -5,3 +5,10 @@ node_modules/
 schema.sql
 
 .playwright-mcp/
+
+
+# Local promotional video projects & renders
+promo-16x9/
+promo-9x16/
+ka-college-promo-16x9.mp4
+ka-college-promo-9x16.mp4
