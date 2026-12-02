@@ -469,16 +469,50 @@ function initSocket() {
     }
   });
 
+  let handlingAuthError = false;
+  let refreshedOnce = false;
+
+  socket.on("connect", () => {
+    refreshedOnce = false;
+  });
+
   socket.on("connect_error", async (err) => {
     console.error("Socket connection rejected:", err.message);
 
     if (err.message === "Your account has been banned") {
+      if (handlingAuthError) return;
+      handlingAuthError = true;
+      socket.disconnect();
       await showAlert("Your account has been banned from Ka-College.", "Access denied");
-    } else {
-      await showAlert("Your session could not be verified. Please log in again.", "Connection error");
+      await supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
+      location.reload();
+      return;
     }
 
-    supabaseClient.auth.signOut();
+    const isAuthError =
+      err.message === "Authentication required" ||
+      err.message === "Invalid or expired session";
+
+    // Network drops or server wake-ups are not auth errors; let Socket.IO auto-reconnect.
+    if (!isAuthError) return;
+
+    // Try refreshing the Supabase token once before forcing a re-login.
+    if (!refreshedOnce) {
+      refreshedOnce = true;
+      try {
+        const { data, error } = await supabaseClient.auth.refreshSession();
+        if (!error && data && data.session) {
+          socket.connect();
+          return;
+        }
+      } catch (refreshErr) {}
+    }
+
+    if (handlingAuthError) return;
+    handlingAuthError = true;
+    socket.disconnect();
+    await showAlert("Your session could not be verified. Please log in again.", "Connection error");
+    await supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
     location.reload();
   });
 
