@@ -52,6 +52,9 @@ function openModal({
     function onClose() {
       modalDialog.removeEventListener("click", onDialogClick);
       modalDialog.removeEventListener("close", onClose);
+      if (document.activeElement && modalDialog.contains(document.activeElement)) {
+        document.activeElement.blur();
+      }
       const ok = modalDialog.returnValue === "ok";
       resolve(ok ? (withInput ? modalInput.value.trim() : true) : withInput ? null : false);
     }
@@ -59,6 +62,7 @@ function openModal({
     modalDialog.addEventListener("click", onDialogClick);
     modalDialog.addEventListener("close", onClose);
 
+    if (modalDialog.open) modalDialog.close("cancel");
     modalDialog.showModal();
     (withInput ? modalInput : modalOkBtn).focus();
   });
@@ -115,7 +119,7 @@ const reportBtn = document.getElementById("report-btn");
 // ---------- What's new ----------
 // A small card at the top of Match Setup, shown once per update. To announce a new update, edit the
 // text in index.html and change this version: everyone who dismissed the old one sees it again.
-const WHATS_NEW_VERSION = "2026-11-29a";
+const WHATS_NEW_VERSION = "2026-12-02a";
 const WHATS_NEW_KEY = "buksu-whats-new-seen";
 const whatsNewCard = document.getElementById("whats-new");
 
@@ -434,7 +438,9 @@ async function handleSession(session) {
     seenGuidelines = localStorage.getItem(GUIDELINES_SEEN_KEY) === "1";
     localStorage.setItem(GUIDELINES_SEEN_KEY, "1");
   } catch (err) {}
-  if (!seenGuidelines) showAlert(COMMUNITY_GUIDELINES, "Community Guidelines");
+  if (!seenGuidelines) {
+    requestAnimationFrame(() => showAlert(COMMUNITY_GUIDELINES, "Community Guidelines"));
+  }
 
   initSocket();
 }
@@ -1087,7 +1093,57 @@ function startMatching(profile) {
   appScreen.classList.add("in-call");
   appScreen.classList.toggle("text-only", profile.mode !== "video");
   stopBtn.style.display = "";
+  pushCallHistoryGuard();
 }
+
+// ---------- Mobile Back-button / swipe-back guard ----------
+// Prevents accidental phone back-gestures from immediately dropping an active conversation.
+let callHistoryGuarded = false;
+let backConfirmOpen = false;
+
+function pushCallHistoryGuard() {
+  if (callHistoryGuarded) return;
+  try {
+    history.pushState({ kaCollegeInCall: true }, "");
+    callHistoryGuarded = true;
+  } catch (err) {}
+}
+
+window.addEventListener("popstate", async () => {
+  const inCall = appScreen.classList.contains("in-call") || !!currentRoomId || searchingForMatch;
+  if (!inCall) {
+    callHistoryGuarded = false;
+    return;
+  }
+
+  // Re-push immediately so the user stays in their conversation unless they confirm leaving.
+  try {
+    history.pushState({ kaCollegeInCall: true }, "");
+    callHistoryGuarded = true;
+  } catch (err) {}
+
+  // Like native chat apps, Back closes an open reaction picker first.
+  if (reactionPicker && !reactionPicker.hidden) {
+    closeReactionPicker();
+    return;
+  }
+
+  if (backConfirmOpen || (modalDialog && modalDialog.open)) return;
+  backConfirmOpen = true;
+  const leave = await showConfirm("Leave your current chat?", "Leave Chat", "Leave");
+  backConfirmOpen = false;
+
+  if (leave) {
+    callHistoryGuarded = false;
+    stopBtn.click();
+  }
+});
+
+window.addEventListener("beforeunload", (e) => {
+  if (!currentRoomId) return;
+  e.preventDefault();
+  e.returnValue = "";
+});
 
 // A little longer than the server's one-second find-match cooldown.
 const FIND_MATCH_RETRY_MS = 1100;
@@ -1847,6 +1903,7 @@ function cleanupCall() {
   lobbyPanel.style.display = "flex";
   videoContainer.style.display = "flex";
   appScreen.classList.remove("in-call", "text-only");
+  callHistoryGuarded = false;
   updateFindBtnState();
 }
 
@@ -2175,9 +2232,61 @@ reactionPicker.addEventListener("mouseleave", () => {
   if (canHoverQuery.matches) scheduleCloseReactionPicker();
 });
 
-// Touch: tap a message to open the picker, tap it again (or anywhere else) to close it.
-chatBox.addEventListener("click", (e) => {
+// Touch (phones): long-press (~350ms, like Messenger) ONLY to open reactions & reply.
+// Desktop (mouse/trackpad): hover or click opens reactions & reply.
+let longPressTimer = null;
+let longPressOrigin = null;
+const LONG_PRESS_MS = 350;
+const LONG_PRESS_MOVE_PX = 10;
+
+function cancelLongPress() {
+  if (longPressTimer) {
+    clearTimeout(longPressTimer);
+    longPressTimer = null;
+  }
+  longPressOrigin = null;
+}
+
+chatBox.addEventListener("touchstart", (e) => {
+  if (canHoverQuery.matches || e.touches.length !== 1) return;
+  const bubble = bubbleOf(e.target);
+  if (!bubble || !currentRoomId) return;
+  const touch = e.touches[0];
+  longPressOrigin = { x: touch.clientX, y: touch.clientY };
+  clearTimeout(longPressTimer);
+  longPressTimer = setTimeout(() => {
+    longPressTimer = null;
+    if (navigator.vibrate) {
+      try { navigator.vibrate(15); } catch (err) {}
+    }
+    openReactionPicker(bubble);
+  }, LONG_PRESS_MS);
+}, { passive: true });
+
+chatBox.addEventListener("touchmove", (e) => {
+  if (!longPressTimer || !longPressOrigin || !e.touches.length) return;
+  const touch = e.touches[0];
+  if (
+    Math.abs(touch.clientX - longPressOrigin.x) > LONG_PRESS_MOVE_PX ||
+    Math.abs(touch.clientY - longPressOrigin.y) > LONG_PRESS_MOVE_PX
+  ) {
+    cancelLongPress();
+  }
+}, { passive: true });
+
+chatBox.addEventListener("touchend", cancelLongPress, { passive: true });
+chatBox.addEventListener("touchcancel", cancelLongPress, { passive: true });
+
+chatBox.addEventListener("contextmenu", (e) => {
   if (canHoverQuery.matches) return;
+  const bubble = bubbleOf(e.target);
+  if (!bubble || !currentRoomId) return;
+  e.preventDefault();
+  openReactionPicker(bubble);
+});
+
+chatBox.addEventListener("click", (e) => {
+  if (!canHoverQuery.matches) return;
   const bubble = bubbleOf(e.target);
   if (!bubble) return;
   if (pickerTarget === bubble.dataset.messageId && !reactionPicker.hidden) closeReactionPicker();
