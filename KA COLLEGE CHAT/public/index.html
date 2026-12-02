@@ -25,7 +25,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261203">
+  <link rel="stylesheet" href="style.css?v=20261203b">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -128,10 +128,12 @@
           <div class="kc-campus-row" aria-label="Featured Bukidnon schools">
             <span>BukSU</span>
             <span>CMU</span>
-            <span>San Isidro College</span>
+            <span>NBSC</span>
+            <span>SIC</span>
+            <span>VCI</span>
+            <span>SAIT</span>
             <span>STI</span>
             <span>MVC</span>
-            <span>Valencia Colleges</span>
           </div>
         </div>
 
@@ -253,15 +255,33 @@
         <div class="launchpad-col">
           <div class="field">
             <label for="school-input">College / University</label>
-            <input id="school-input" type="text" placeholder="e.g. BukSU, CMU, San Isidro College" maxlength="80" autocomplete="organization" required>
+            <input id="school-input" type="text" placeholder="e.g. BukSU, CMU, NBSC, VCI, SAIT" maxlength="80" autocomplete="organization" required>
             <p id="school-hint" class="field-hint" role="alert" hidden></p>
-            <div class="quick-chips" role="group" aria-label="Quick fill school">
-              <button type="button" class="quick-chip" data-fill-target="school-input" data-fill-value="BukSU">BukSU</button>
-              <button type="button" class="quick-chip" data-fill-target="school-input" data-fill-value="CMU">CMU</button>
-              <button type="button" class="quick-chip" data-fill-target="school-input" data-fill-value="San Isidro College">SIC</button>
-              <button type="button" class="quick-chip" data-fill-target="school-input" data-fill-value="STI Malaybalay">STI</button>
-              <button type="button" class="quick-chip" data-fill-target="school-input" data-fill-value="Mountain View College">MVC</button>
-              <button type="button" class="quick-chip" data-fill-target="school-input" data-fill-value="Valencia Colleges">Valencia</button>
+            <div class="school-categories" aria-label="Bukidnon schools by category">
+              <div class="school-cat">
+                <span class="school-cat-label">Public / State</span>
+                <div class="quick-chips" role="group" aria-label="Public and state colleges in Bukidnon">
+                  <button type="button" class="quick-chip" data-fill-target="school-input" data-fill-value="BukSU" title="Bukidnon State University">BukSU</button>
+                  <button type="button" class="quick-chip" data-fill-target="school-input" data-fill-value="CMU" title="Central Mindanao University">CMU</button>
+                  <button type="button" class="quick-chip" data-fill-target="school-input" data-fill-value="NBSC" title="Northern Bukidnon State College">NBSC</button>
+                  <button type="button" class="quick-chip" data-fill-target="school-input" data-fill-value="DCPC" title="Don Carlos Polytechnic College">DCPC</button>
+                </div>
+              </div>
+              <div class="school-cat">
+                <span class="school-cat-label">Private Colleges</span>
+                <div class="quick-chips" role="group" aria-label="Private colleges in Bukidnon">
+                  <button type="button" class="quick-chip" data-fill-target="school-input" data-fill-value="San Isidro College" title="San Isidro College">SIC</button>
+                  <button type="button" class="quick-chip" data-fill-target="school-input" data-fill-value="VCI" title="Valencia Colleges (Bukidnon), Inc.">VCI</button>
+                  <button type="button" class="quick-chip" data-fill-target="school-input" data-fill-value="SAIT" title="San Agustin Institute of Technology">SAIT</button>
+                  <button type="button" class="quick-chip" data-fill-target="school-input" data-fill-value="STI Malaybalay" title="STI College Malaybalay">STI Malaybalay</button>
+                  <button type="button" class="quick-chip" data-fill-target="school-input" data-fill-value="STI Valencia" title="STI College Valencia">STI Valencia</button>
+                  <button type="button" class="quick-chip" data-fill-target="school-input" data-fill-value="Mountain View College" title="Mountain View College">MVC</button>
+                  <button type="button" class="quick-chip" data-fill-target="school-input" data-fill-value="PCF" title="Philippine College Foundation">PCF</button>
+                  <button type="button" class="quick-chip" data-fill-target="school-input" data-fill-value="ACLC Bukidnon" title="ACLC College of Bukidnon">ACLC</button>
+                  <button type="button" class="quick-chip" data-fill-target="school-input" data-fill-value="IBA" title="IBA College of Mindanao">IBA</button>
+                  <button type="button" class="quick-chip" data-fill-target="school-input" data-fill-value="PCC" title="Philippine Countryville College">PCC</button>
+                </div>
+              </div>
             </div>
           </div>
 

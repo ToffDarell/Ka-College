@@ -2663,6 +2663,27 @@ a.brand {
 
 
 /* ---------- Quick-fill chips (school & year) ---------- */
+.school-categories {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.school-cat {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.school-cat-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--vinyl-dim);
+}
+
 .quick-chips {
   display: flex;
   flex-wrap: wrap;
