@@ -1089,21 +1089,14 @@ input[type="text"]:focus-visible,
 
 #status-bar.state-waiting .dot {
   box-shadow: none;
-  background: repeating-linear-gradient(-45deg, var(--gold) 0 4px, var(--ink) 4px 8px);
+  background: transparent;
+  border: 2.5px solid var(--rule);
+  border-top-color: var(--gold);
+  animation: spinRing 0.7s linear infinite;
 }
 
-/* Searching or connecting: a sonar ring pulses out of the lamp, and a thin bar
-   sweeps along the bottom edge. Both stop the moment the status changes. */
-#status-bar.state-waiting .dot::after {
-  content: "";
-  position: absolute;
-  inset: -2px;
-  border: 2px solid var(--gold);
-  border-radius: 50%;
-  opacity: 0;
-  animation: searchPing 1.5s ease-out infinite;
-}
-
+/* Searching or connecting: a thin bar sweeps along the bottom edge while the
+   spinner turns. Both stop the moment the status changes. */
 #status-bar.state-waiting::after {
   content: "";
   position: absolute;
@@ -1114,17 +1107,6 @@ input[type="text"]:focus-visible,
   border-radius: 3px;
   background: var(--vinyl-dim);
   animation: searchSweep 1.6s ease-in-out infinite;
-}
-
-@keyframes searchPing {
-  0% {
-    opacity: 0.9;
-    transform: scale(0.85);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(2);
-  }
 }
 
 @keyframes searchSweep {

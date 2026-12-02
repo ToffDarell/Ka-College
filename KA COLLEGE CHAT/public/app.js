@@ -1211,13 +1211,15 @@ if (nudgeShareBtn) {
 // ---------- Chat icebreakers ----------
 const ICEBREAKERS = [
   "Unsa imong pinaka-lisod nga subject karon nga sem?",
-  "Best cheap food or tambayan near your campus?",
-  "What's your go-to 2 AM cramming song?",
-  "7:30 AM class or 6:00 PM class — which one would you survive?",
-  "Coffee, iced tea, or energy drink during exam week?",
-  "If you could switch courses for one day, what would you pick?",
-  "What's one random thing people don't know about your school?",
-  "Online class or face-to-face — be honest!"
+  "Asa man ang pinaka-lami nga barato nga kan-anan o tambayanan duol sa inyong campus?",
+  "Unsa imong paborito nga kanta kung mag-cramming ka ug alas dos sa kadlawon?",
+  "7:30 AM nga klase o 6:00 PM nga klase — asa ka mas makalahutay?",
+  "Kape, iced tea, o energy drink kung exam week na?",
+  "Kung pwede ka mubalhin og kurso sa usa ka adlaw, unsa imong pilion?",
+  "Unsa ang usa ka butang bahin sa inyong eskwelahan nga wala pa nahibaw-an sa uban?",
+  "Online class o face-to-face — tinuod nga tubag ha!",
+  "Nakapamainit na ka, o kape ra gihapon imong pamahaw?",
+  "Unsa imong paborito nga buhaton kung walay klase o vacant?"
 ];
 let lastIcebreakerIndex = -1;
 
