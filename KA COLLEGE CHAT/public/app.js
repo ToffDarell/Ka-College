@@ -1135,7 +1135,7 @@ window.addEventListener("popstate", async () => {
 
   if (leave) {
     callHistoryGuarded = false;
-    stopBtn.click();
+    leaveChatNow();
   }
 });
 
@@ -1189,12 +1189,23 @@ nextBtn.addEventListener("click", () => {
   searchAgain();
 });
 
-stopBtn.addEventListener("click", () => {
+function leaveChatNow() {
   resetEscArm();
   searchingForMatch = false;
   socket.emit("leave-room");
   cleanupCall();
   setStatus(null, "Not connected");
+}
+
+stopBtn.addEventListener("click", async () => {
+  const matched = !!currentRoomId;
+  const confirmed = await showConfirm(
+    matched ? "Stop this chat and return to Match Setup?" : "Stop searching and return to Match Setup?",
+    matched ? "Stop Chat" : "Stop Searching",
+    "Stop"
+  );
+  if (!confirmed) return;
+  leaveChatNow();
 });
 
 reportBtn.addEventListener("click", async () => {
