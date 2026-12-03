@@ -14,6 +14,8 @@ document.querySelectorAll(".theme-toggle").forEach((toggle) => {
     try {
       localStorage.setItem("buksu-theme", next);
     } catch (err) {}
+
+    if (typeof renderLoginTurnstile === "function") renderLoginTurnstile(true);
   });
 });
 
@@ -385,10 +387,76 @@ window.addEventListener("focus", () => {
   if (document.title !== DEFAULT_TITLE) document.title = DEFAULT_TITLE;
 });
 
+// ---------- Cloudflare Turnstile (Login verification) ----------
+const turnstileContainer = document.getElementById("turnstile-container");
+const turnstileSiteKey = typeof TURNSTILE_SITE_KEY === "string" ? TURNSTILE_SITE_KEY.trim() : "";
+let turnstileToken = "";
+let turnstileWidgetId = null;
+
+function currentTurnstileTheme() {
+  return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+}
+
+function updateLoginBtnReadyState() {
+  const consentOk = !ageConsentCheckbox || ageConsentCheckbox.checked;
+  const turnstileOk = !turnstileSiteKey || !!turnstileToken;
+  loginBtn.classList.toggle("is-incomplete", !(consentOk && turnstileOk));
+}
+
+function renderLoginTurnstile(forceRerender = false) {
+  if (!turnstileSiteKey || !turnstileContainer) return;
+  if (currentUser || loginScreen.style.display === "none") return;
+
+  turnstileContainer.hidden = false;
+  if (!window.turnstile) return;
+
+  if (turnstileWidgetId !== null) {
+    if (!forceRerender) return;
+    try { window.turnstile.remove(turnstileWidgetId); } catch (err) {}
+    turnstileWidgetId = null;
+    turnstileToken = "";
+  }
+
+  turnstileWidgetId = window.turnstile.render(turnstileContainer, {
+    sitekey: turnstileSiteKey,
+    theme: currentTurnstileTheme(),
+    size: "flexible",
+    callback: (token) => {
+      turnstileToken = token;
+      if (loginHint) loginHint.hidden = true;
+      updateLoginBtnReadyState();
+    },
+    "expired-callback": () => {
+      turnstileToken = "";
+      updateLoginBtnReadyState();
+    },
+    "error-callback": () => {
+      turnstileToken = "";
+      updateLoginBtnReadyState();
+    }
+  });
+  updateLoginBtnReadyState();
+}
+
+if (turnstileSiteKey && turnstileContainer) {
+  turnstileContainer.hidden = false;
+  const turnstilePoll = setInterval(() => {
+    if (currentUser) {
+      clearInterval(turnstilePoll);
+      return;
+    }
+    if (window.turnstile) {
+      clearInterval(turnstilePoll);
+      renderLoginTurnstile();
+    }
+  }, 150);
+  setTimeout(() => clearInterval(turnstilePoll), 15000);
+}
+
 if (ageConsentCheckbox) {
-  loginBtn.classList.toggle("is-incomplete", !ageConsentCheckbox.checked);
+  updateLoginBtnReadyState();
   ageConsentCheckbox.addEventListener("change", () => {
-    loginBtn.classList.toggle("is-incomplete", !ageConsentCheckbox.checked);
+    updateLoginBtnReadyState();
     if (ageConsentCheckbox.checked && loginHint) loginHint.hidden = true;
   });
 }
@@ -400,11 +468,43 @@ loginBtn.addEventListener("click", async () => {
     return;
   }
 
+  if (turnstileSiteKey) {
+    if (!turnstileToken) {
+      nudgeElement(turnstileContainer, loginHint, "Please complete the human verification check first.");
+      return;
+    }
+
+    loginBtn.disabled = true;
+    try {
+      const res = await fetch("/verify-turnstile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: turnstileToken })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        turnstileToken = "";
+        if (window.turnstile && turnstileWidgetId !== null) {
+          try { window.turnstile.reset(turnstileWidgetId); } catch (err) {}
+        }
+        updateLoginBtnReadyState();
+        nudgeElement(turnstileContainer, loginHint, data.error || "Verification failed. Please try again.");
+        loginBtn.disabled = false;
+        return;
+      }
+    } catch (err) {
+      loginBtn.disabled = false;
+      nudgeElement(turnstileContainer, loginHint, "Could not verify right now. Please try again.");
+      return;
+    }
+  }
+
   const { error } = await supabaseClient.auth.signInWithOAuth({
     provider: "google",
     options: { redirectTo: window.location.origin }
   });
   if (error) {
+    loginBtn.disabled = false;
     console.error("Login error:", error.message);
     showAlert(error.message, "Login failed");
   }

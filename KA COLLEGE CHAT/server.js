@@ -7,6 +7,7 @@ const path = require("path");
 const { createClient } = require("@supabase/supabase-js");
 
 const app = express();
+app.use(express.json({ limit: "16kb" }));
 const server = http.createServer(app);
 
 // Comma-separated list of origins allowed to open a socket connection.
@@ -65,13 +66,63 @@ io.use(async (socket, next) => {
   next();
 });
 
-// Serve the Supabase config from env vars instead of committing the key to source.
+// Serve the Supabase + public Turnstile config from env vars instead of committing keys to source.
 app.get("/supabase-config.js", (_req, res) => {
   res.type("application/javascript").send(
     `const SUPABASE_URL = ${JSON.stringify(process.env.SUPABASE_URL || "")};\n` +
     `const SUPABASE_ANON_KEY = ${JSON.stringify(process.env.SUPABASE_ANON_KEY || "")};\n` +
+    `const TURNSTILE_SITE_KEY = ${JSON.stringify((process.env.TURNSTILE_SITE_KEY || "").trim())};\n` +
     `const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);\n`
   );
+});
+
+const TURNSTILE_SECRET_KEY = (process.env.TURNSTILE_SECRET_KEY || "").trim();
+const TURNSTILE_VERIFY_TIMEOUT_MS = 5000;
+
+app.post("/verify-turnstile", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+
+  if (!TURNSTILE_SECRET_KEY) {
+    return res.json({ ok: true, skipped: true });
+  }
+
+  const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+  if (!token || token.length > 4096) {
+    return res.status(400).json({ ok: false, error: "Please complete the human verification check." });
+  }
+
+  const forwarded = req.headers["x-forwarded-for"];
+  const remoteip = typeof forwarded === "string"
+    ? forwarded.split(",")[0].trim()
+    : req.socket?.remoteAddress || "";
+
+  try {
+    const params = new URLSearchParams({
+      secret: TURNSTILE_SECRET_KEY,
+      response: token
+    });
+    if (remoteip) params.set("remoteip", remoteip);
+
+    const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: params.toString(),
+      signal: AbortSignal.timeout(TURNSTILE_VERIFY_TIMEOUT_MS)
+    });
+
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+
+    if (!data?.success) {
+      console.warn("Turnstile verification failed:", data?.["error-codes"] || "unknown");
+      return res.status(400).json({ ok: false, error: "Verification failed. Please try again." });
+    }
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("Turnstile verify error:", err.name === "TimeoutError" ? "timed out" : err.message);
+    res.status(502).json({ ok: false, error: "Could not reach verification service. Please try again." });
+  }
 });
 
 // ---------- Active users ----------

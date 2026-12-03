@@ -2946,6 +2946,16 @@ body {
   color: var(--vinyl-dim);
 }
 
+.turnstile-wrap {
+  width: 100%;
+  min-height: 65px;
+  border-radius: 10px;
+}
+
+.turnstile-wrap[hidden] {
+  display: none;
+}
+
 .kc-card-section {
   width: 100%;
   padding: 28px 32px;

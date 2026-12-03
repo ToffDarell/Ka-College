@@ -25,7 +25,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261203b">
+  <link rel="stylesheet" href="style.css?v=20261203c">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -143,6 +143,7 @@
             <input type="checkbox" id="age-consent-checkbox">
             <span>I confirm I am 18+ and agree to the <a href="/terms">Terms &amp; Conditions</a> and <a href="/privacy">Privacy Policy</a>.</span>
           </label>
+          <div id="turnstile-container" class="turnstile-wrap" hidden></div>
           <p id="login-hint" class="field-hint" role="alert" hidden></p>
           <button id="login-btn" class="route" type="button">
             <span>Login with Google</span>
@@ -498,10 +499,11 @@
     </form>
   </dialog>
 
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
   <script src="/socket.io/socket.io.js"></script>
-  <script src="app.js?v=20261203"></script>
+  <script src="app.js?v=20261203c"></script>
   <script src="bg-3d.js" defer></script>
 </body>
 </html>
